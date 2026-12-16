@@ -229,12 +229,13 @@ export async function fetchCurrentUser(): Promise<User | null> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const [{ data: profile }, { data: memberships }, { data: waits }] = await Promise.all([
+  const [{ data: profile }, { data: memberships }, { data: waits }, { data: admin }] = await Promise.all([
     supabase.from('profiles')
       .select('id, name, avatar_url, title, notify_consent')
       .eq('id', user.id).single(),
     supabase.from('bubble_members').select('bubble_id').eq('user_id', user.id),
     supabase.from('waitlist').select('bubble_id').eq('user_id', user.id),
+    supabase.rpc('is_admin'),
   ]);
 
   return {
@@ -246,6 +247,7 @@ export async function fetchCurrentUser(): Promise<User | null> {
     joinedBubbles: (memberships ?? []).map(m => m.bubble_id),
     waitlistedBubbles: (waits ?? []).map(w => w.bubble_id),
     notifyConsent: profile?.notify_consent ?? false,
+    isAdmin: admin === true,
   };
 }
 

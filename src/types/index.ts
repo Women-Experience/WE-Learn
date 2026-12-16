@@ -9,6 +9,7 @@ export interface User {
   joinedBubbles: string[];     // bubble IDs
   waitlistedBubbles: string[]; // bubble IDs where I'm on the waitlist
   notifyConsent: boolean;
+  isAdmin?: boolean;           // platform Admin (platform_roles), may delete Bubbles
 }
 
 // ─── Bubble ───────────────────────────────────────────────────────────────────

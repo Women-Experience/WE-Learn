@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { BookOpen, Users, FolderOpen, Share2, ArrowRight, Crown, Calendar, Clock, Info, X, ChevronLeft, Search, MoreVertical, Pencil, Archive, GitFork, Copy, Eye, EyeOff, Check, MessageCircle, LogOut, RefreshCw } from "lucide-react";
+import { BookOpen, Users, FolderOpen, Share2, ArrowRight, Crown, Calendar, Clock, Info, X, ChevronLeft, Search, MoreVertical, Pencil, Archive, GitFork, Copy, Eye, EyeOff, Check, MessageCircle, LogOut, RefreshCw, Trash2 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { getBubbleMembers } from "../../data/display";
 import { leaveWaitlist, transferFounder, errorMessage } from "../../data/api";
@@ -51,7 +51,7 @@ function AvatarStackSmall({ avatars, onClick }: { avatars: string[]; onClick?: (
 export function GroupPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { bubbles, bubblesLoading, currentUser, isFounder, isJoined, isLoggedIn, authReady, addRecentBubble, updateBubble, closeBubble, leaveBubble, refreshBubbles, loadBubbleDetail, refreshUser } = useApp();
+  const { bubbles, bubblesLoading, currentUser, isFounder, isJoined, isLoggedIn, authReady, addRecentBubble, updateBubble, closeBubble, deleteBubble, leaveBubble, refreshBubbles, loadBubbleDetail, refreshUser } = useApp();
 
   const [activeTab, setActiveTab]       = useState<Tab>('syllabus');
   const [guestPreview, setGuestPreview] = useState(false);
@@ -68,6 +68,8 @@ export function GroupPage() {
   const [editScheduleTime, setEditScheduleTime] = useState('');
   const [editWhatsappLink, setEditWhatsappLink] = useState('');
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
   const [transferToId, setTransferToId] = useState('');
   const bubbleMenuRef = useRef<HTMLDivElement>(null);
@@ -387,7 +389,7 @@ export function GroupPage() {
                   </button>
                 )}
                 {/* ⋮ menu — founder + joined members */}
-                {(isUserFounder || (userJoined && !isUserFounder)) && (
+                {(isUserFounder || userJoined || currentUser?.isAdmin) && (
                   <div ref={bubbleMenuRef} className="relative">
                     <button
                       onClick={() => setBubbleMenuOpen(v => !v)}
@@ -455,6 +457,16 @@ export function GroupPage() {
                             <LogOut className="size-4 shrink-0" strokeWidth={1.75} /> Leave Bubble
                           </button>
                         )}
+                        {currentUser?.isAdmin && (<>
+                          {(isUserFounder || userJoined) && <div className="h-px bg-[#E9ECEF] mx-3" />}
+                          <button
+                            onClick={() => { setShowDeleteConfirm(true); setBubbleMenuOpen(false); }}
+                            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] text-[#FA5252] hover:bg-[#FFF5F5] transition-colors text-left"
+                            style={{ fontFamily: 'var(--font-body)' }}
+                          >
+                            <Trash2 className="size-4 shrink-0" strokeWidth={1.75} /> Delete Bubble (Admin)
+                          </button>
+                        </>)}
                       </div>
                     )}
                   </div>
@@ -680,6 +692,53 @@ export function GroupPage() {
                   className="flex-1 py-2.5 rounded-xl bg-[#00a79d] text-white text-[14px] font-semibold hover:bg-[#008f86] transition-colors"
                   style={{ fontFamily: 'var(--font-body)' }}
                 >Close Bubble</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Delete Bubble Confirmation (Admin only) ── */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => !deleting && setShowDeleteConfirm(false)} />
+          <div className="relative bg-white rounded-2xl w-full max-w-sm overflow-hidden"
+            style={{ boxShadow: '0 24px 64px rgba(0,0,0,0.18)' }}>
+            <div className="px-6 pt-6 pb-5">
+              <div className="size-12 bg-[#FFF5F5] rounded-2xl flex items-center justify-center mb-4">
+                <Trash2 className="size-6 text-[#FA5252]" strokeWidth={1.75} />
+              </div>
+              <h3 className="font-bold text-[17px] text-[#212529] mb-1" style={{ fontFamily: 'var(--font-display)' }}>
+                Delete this Bubble?
+              </h3>
+              <p className="text-[14px] text-[#6C757D] mb-5" style={{ fontFamily: 'var(--font-body)' }}>
+                "{bubble.title}" and its syllabus, sessions and resources will be deleted permanently. This can't be undone.
+                A Bubble that has members can't be deleted; close it instead.
+              </p>
+              <div className="flex gap-3">
+                <button
+                  disabled={deleting}
+                  onClick={() => setShowDeleteConfirm(false)}
+                  className="flex-1 py-2.5 rounded-xl border border-[#E9ECEF] text-[14px] text-[#6C757D] hover:bg-[#F8F9FA] transition-colors disabled:opacity-50"
+                  style={{ fontFamily: 'var(--font-body)' }}
+                >Cancel</button>
+                <button
+                  disabled={deleting}
+                  onClick={() => {
+                    setDeleting(true);
+                    deleteBubble(bubble.id)
+                      .then(() => { setShowDeleteConfirm(false); toast.success('Bubble deleted'); navigate('/'); })
+                      .catch(err => {
+                        const msg = errorMessage(err, '');
+                        toast.error(/Members cannot be deleted/i.test(msg)
+                          ? 'This Bubble has members, so it can\'t be deleted. Close it instead.'
+                          : 'Could not delete this Bubble.');
+                      })
+                      .finally(() => setDeleting(false));
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-[#FA5252] text-white text-[14px] font-semibold hover:bg-[#E03131] transition-colors disabled:opacity-50"
+                  style={{ fontFamily: 'var(--font-body)' }}
+                >{deleting ? 'Deleting…' : 'Delete'}</button>
               </div>
             </div>
           </div>
